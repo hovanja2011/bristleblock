@@ -145,8 +145,8 @@ def mechanical_metrics(robots):
     }
 
 
-def continuum_metrics(fields, grid):
-    fluid = ~domain_mask(grid)
+def continuum_metrics(fields, grid, solid_mask):
+    fluid = ~solid_mask
     weights = np.where(fluid, fields.rho, 0.0)
     mass = float(np.sum(weights) * grid.dx * grid.dy)
     if mass <= 0.0:
@@ -198,6 +198,7 @@ def run_experiment():
 
     mechanical_steps_per_sample = round(SAMPLE_INTERVAL / MECHANICAL_DT)
     continuum_steps_per_sample = round(SAMPLE_INTERVAL / CONTINUUM_DT)
+    solid_mask = domain.solid_mask
     n_samples = round(FINAL_TIME / SAMPLE_INTERVAL)
 
     times = [0.0]
@@ -209,7 +210,7 @@ def run_experiment():
     for sample in range(n_samples + 1):
         time = sample * SAMPLE_INTERVAL
         m = mechanical_metrics(robots)
-        c = continuum_metrics(fields, grid)
+        c = continuum_metrics(fields, grid, solid_mask)
         mechanical_rows.append({"time": time, **m})
         continuum_rows.append({"time": time, **c})
         if sample == n_samples:
@@ -237,7 +238,7 @@ def run_experiment():
         mechanical_rows,
         continuum_rows,
         grid,
-        domain_mask(grid),
+        solid_mask,
     )
 
 
