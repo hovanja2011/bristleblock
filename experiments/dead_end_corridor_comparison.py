@@ -1,0 +1,363 @@
+"""Compare ten heterogeneous mechanical bristlebots with a Toner–Tu corridor flow.
+
+The corridor has an open mouth on the left and a closed dead end on the right.
+Its wall-to-wall width is five robot radii. Mechanical robots retain individual
+propulsion speeds. The Toner–Tu model is a single-species continuum model, so
+its initial velocity field is seeded with the same ten local speed values; it
+does not retain ten particle identities or ten independent preferred speeds.
+"""
+import argparse
+import csv
+from pathlib import Path
+
+import matplotlib.pyplot as plt
+from matplotlib.patches import Circle
+import numpy as np
+
+from bristlebots.contacts import ContactParameters
+from bristlebots.geometry import Wall
+from bristlebots.robot import Robot
+from bristlebots.simulation import step_robots
+from mazes import MazeGeometry, RoundedSegment
+from toner_tu.fields import Fields
+from toner_tu.parameters import TonerTuParameters
+from toner_tu.solver import integrate
+
+
+# Lengths are measured in robot radii.
+RADIUS = 1.0
+CORRIDOR_WIDTH = 5.0 * RADIUS
+DOMAIN_WIDTH = 30.0 * RADIUS
+DOMAIN_HEIGHT = 9.0 * RADIUS
+MOUTH_X = 2.0 * RADIUS
+DEAD_END_X = 28.0 * RADIUS
+LOWER_WALL_Y = 2.0 * RADIUS
+UPPER_WALL_Y = LOWER_WALL_Y + CORRIDOR_WIDTH
+CENTRE_Y = 0.5 * (LOWER_WALL_Y + UPPER_WALL_Y)
+
+N_ROBOTS = 10
+SPEEDS = np.linspace(0.45, 1.35, N_ROBOTS)
+INITIAL_X = 3.2 + 2.2 * np.arange(N_ROBOTS)
+FINAL_TIME = 8.0
+MECHANICAL_DT = 0.001
+CONTINUUM_DT = 0.002
+SAMPLE_INTERVAL = 0.25
+GRID_NX, GRID_NY = 240, 72
+GAUSSIAN_WIDTH = 0.55 * RADIUS
+SEED = 17
+
+
+def make_mechanical_setup():
+    """Create the open-ended corridor walls and ten speed-distinct robots."""
+    walls = [
+        Wall((MOUTH_X, LOWER_WALL_Y), (DEAD_END_X, LOWER_WALL_Y)),
+        Wall((MOUTH_X, UPPER_WALL_Y), (DEAD_END_X, UPPER_WALL_Y)),
+        Wall((DEAD_END_X, LOWER_WALL_Y), (DEAD_END_X, UPPER_WALL_Y)),
+    ]
+    drag = 1.0
+    robots = []
+    for index, speed in enumerate(SPEEDS):
+        # A tiny alternating offset avoids an exactly symmetric single-file
+        # initial condition without introducing a meaningful transverse bias.
+        y = CENTRE_Y + (0.08 * RADIUS if index % 2 else -0.08 * RADIUS)
+        robots.append(Robot(
+            position=(INITIAL_X[index], y),
+            velocity=(speed, 0.0),
+            theta=0.0,
+            radius=RADIUS,
+            mass=1.0,
+            propulsion_force=drag * speed,
+            translational_drag=drag,
+            rotational_drag=0.2,
+        ))
+    contacts = ContactParameters(
+        normal_stiffness=5000.0,
+        normal_damping=20.0,
+        mu_static=0.4,
+        mu_kinetic=0.3,
+        tangential_stiffness=800.0,
+        tangential_damping=1.0,
+    )
+    return robots, walls, contacts
+
+
+def make_continuum_setup():
+    """Create a continuum corridor with the same mouth, width and dead end."""
+    geometry = MazeGeometry(
+        DOMAIN_WIDTH,
+        DOMAIN_HEIGHT,
+        obstacles=(
+            RoundedSegment((MOUTH_X, LOWER_WALL_Y),
+                           (DEAD_END_X, LOWER_WALL_Y), 0.08 * RADIUS),
+            RoundedSegment((MOUTH_X, UPPER_WALL_Y),
+                           (DEAD_END_X, UPPER_WALL_Y), 0.08 * RADIUS),
+            RoundedSegment((DEAD_END_X, LOWER_WALL_Y),
+                           (DEAD_END_X, UPPER_WALL_Y), 0.08 * RADIUS),
+        ),
+    )
+    grid = geometry.grid(GRID_NX, GRID_NY)
+    domain = geometry.operators(grid)
+    x, y = grid.coordinates()
+    rho = np.zeros((grid.ny, grid.nx), dtype=float)
+    velocity_numerator = np.zeros_like(rho)
+
+    # Each Gaussian carries one unit of mass. Their local velocity amplitudes
+    # are the same free-running speeds used for the discrete robots.
+    for x0, speed in zip(INITIAL_X, SPEEDS):
+        gaussian = np.exp(
+            -0.5 * ((x - x0)**2 + (y - CENTRE_Y)**2)
+            / GAUSSIAN_WIDTH**2
+        )
+        gaussian /= np.sum(gaussian) * grid.dx * grid.dy
+        rho += gaussian
+        velocity_numerator += speed * gaussian
+
+    vx = np.divide(
+        velocity_numerator, rho,
+        out=np.zeros_like(rho), where=rho > 1e-12,
+    )
+    fields = domain.mask_fields(Fields(rho, vx, np.zeros_like(vx)))
+
+    # A single-species Toner–Tu fluid has one local preferred ordered speed.
+    # Choose it to equal the mean of the ten mechanical free-running speeds.
+    mean_speed = float(np.mean(SPEEDS))
+    parameters = TonerTuParameters(
+        alpha=mean_speed**2,
+        beta=1.0,
+        sigma=0.12,
+        diffusion=0.025,
+        lambda_=1.0,
+    )
+    return fields, grid, domain, parameters
+
+
+def mechanical_metrics(robots):
+    positions = np.asarray([robot.position for robot in robots])
+    x = positions[:, 0]
+    return {
+        "x_centroid": float(np.mean(x)),
+        "x_spread": float(np.std(x)),
+        "fraction_near_dead_end": float(np.mean(x > DEAD_END_X - 2.0 * RADIUS)),
+        "mass_or_robot_count": float(len(robots)),
+    }
+
+
+def continuum_metrics(fields, grid):
+    fluid = ~domain_mask(fields, grid)
+    weights = np.where(fluid, fields.rho, 0.0)
+    mass = float(np.sum(weights) * grid.dx * grid.dy)
+    if mass <= 0.0:
+        return {
+            "x_centroid": float("nan"),
+            "x_spread": float("nan"),
+            "fraction_near_dead_end": 0.0,
+            "mass_or_robot_count": mass,
+        }
+    x, _ = grid.coordinates()
+    centroid = float(np.sum(weights * x) * grid.dx * grid.dy / mass)
+    variance = float(
+        np.sum(weights * (x - centroid)**2) * grid.dx * grid.dy / mass
+    )
+    near = x > DEAD_END_X - 2.0 * RADIUS
+    near_fraction = float(
+        np.sum(weights[near]) * grid.dx * grid.dy / mass
+    )
+    return {
+        "x_centroid": centroid,
+        "x_spread": float(np.sqrt(max(variance, 0.0))),
+        "fraction_near_dead_end": near_fraction,
+        "mass_or_robot_count": mass,
+    }
+
+
+def domain_mask(fields, grid):
+    """Return the obstacle mask used by this experiment's continuum domain."""
+    # The mask is reconstructed from the same analytic geometry so the
+    # diagnostics do not depend on private implementation attributes.
+    geometry = MazeGeometry(
+        DOMAIN_WIDTH,
+        DOMAIN_HEIGHT,
+        obstacles=(
+            RoundedSegment((MOUTH_X, LOWER_WALL_Y),
+                           (DEAD_END_X, LOWER_WALL_Y), 0.08 * RADIUS),
+            RoundedSegment((MOUTH_X, UPPER_WALL_Y),
+                           (DEAD_END_X, UPPER_WALL_Y), 0.08 * RADIUS),
+            RoundedSegment((DEAD_END_X, LOWER_WALL_Y),
+                           (DEAD_END_X, UPPER_WALL_Y), 0.08 * RADIUS),
+        ),
+    )
+    return geometry.solid_mask(grid)
+
+
+def run_experiment():
+    robots, walls, contacts = make_mechanical_setup()
+    fields, grid, domain, parameters = make_continuum_setup()
+
+    mechanical_steps_per_sample = round(SAMPLE_INTERVAL / MECHANICAL_DT)
+    continuum_steps_per_sample = round(SAMPLE_INTERVAL / CONTINUUM_DT)
+    n_samples = round(FINAL_TIME / SAMPLE_INTERVAL)
+
+    times = [0.0]
+    mechanical_history = [[robot.position.copy() for robot in robots]]
+    continuum_history = [fields.rho.copy()]
+    mechanical_rows = []
+    continuum_rows = []
+
+    for sample in range(n_samples + 1):
+        time = sample * SAMPLE_INTERVAL
+        m = mechanical_metrics(robots)
+        c = continuum_metrics(fields, grid)
+        mechanical_rows.append({"time": time, **m})
+        continuum_rows.append({"time": time, **c})
+        if sample == n_samples:
+            break
+
+        for _ in range(mechanical_steps_per_sample):
+            step_robots(
+                robots, MECHANICAL_DT, walls=walls,
+                contact_parameters=contacts,
+            )
+        fields = integrate(
+            fields, grid, parameters, CONTINUUM_DT,
+            n_steps=continuum_steps_per_sample, domain=domain,
+        )
+        times.append((sample + 1) * SAMPLE_INTERVAL)
+        mechanical_history.append(
+            [robot.position.copy() for robot in robots]
+        )
+        continuum_history.append(fields.rho.copy())
+
+    return (
+        np.asarray(times),
+        np.asarray(mechanical_history),
+        np.asarray(continuum_history),
+        mechanical_rows,
+        continuum_rows,
+        grid,
+        domain_mask(fields, grid),
+    )
+
+
+def save_outputs(output, times, mechanical, continuum, mechanical_rows,
+                 continuum_rows, grid, solid_mask):
+    output.mkdir(parents=True, exist_ok=True)
+
+    with (output / "dead_end_corridor_comparison.csv").open("w", newline="") as stream:
+        writer = csv.writer(stream)
+        writer.writerow((
+            "time", "mechanical_x_centroid", "toner_tu_x_centroid",
+            "mechanical_x_spread", "toner_tu_x_spread",
+            "mechanical_fraction_near_dead_end",
+            "toner_tu_fraction_near_dead_end",
+            "mechanical_robot_count", "toner_tu_total_mass",
+        ))
+        for m, c in zip(mechanical_rows, continuum_rows):
+            writer.writerow((
+                m["time"], m["x_centroid"], c["x_centroid"],
+                m["x_spread"], c["x_spread"],
+                m["fraction_near_dead_end"], c["fraction_near_dead_end"],
+                m["mass_or_robot_count"], c["mass_or_robot_count"],
+            ))
+
+    with (output / "dead_end_corridor_robot_trajectories.csv").open("w", newline="") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(("time", "robot_id", "free_running_speed", "x", "y"))
+        for time, positions in zip(times, mechanical):
+            for robot_id, (position, speed) in enumerate(zip(positions, SPEEDS), 1):
+                writer.writerow((time, robot_id, speed, position[0], position[1]))
+
+    # Compare both models at identical physical times.
+    snapshot_indices = [0, len(times)//4, len(times)//2,
+                        3*len(times)//4, len(times)-1]
+    fig, axes = plt.subplots(2, len(snapshot_indices), figsize=(16, 6),
+                             sharex=True, sharey=True)
+    colors = plt.get_cmap("viridis")(
+        np.linspace(0.08, 0.92, N_ROBOTS)
+    )
+    xgrid, ygrid = grid.coordinates()
+    vmax = max(float(np.max(frame)) for frame in continuum)
+    for column, index in enumerate(snapshot_indices):
+        ax = axes[0, column]
+        ax.plot([MOUTH_X, DEAD_END_X], [LOWER_WALL_Y, LOWER_WALL_Y], "k-", lw=2)
+        ax.plot([MOUTH_X, DEAD_END_X], [UPPER_WALL_Y, UPPER_WALL_Y], "k-", lw=2)
+        ax.plot([DEAD_END_X, DEAD_END_X], [LOWER_WALL_Y, UPPER_WALL_Y], "k-", lw=2)
+        for robot_id, position in enumerate(mechanical[index]):
+            ax.add_patch(Circle(position, RADIUS, color=colors[robot_id],
+                                alpha=0.85, ec="black", lw=0.35))
+        ax.set_title(f"Mechanical, t={times[index]:.2f}")
+        ax.set_aspect("equal")
+        ax.set_xlim(0, DOMAIN_WIDTH)
+        ax.set_ylim(0, DOMAIN_HEIGHT)
+        ax.grid(alpha=0.15)
+
+        ax = axes[1, column]
+        image = ax.pcolormesh(
+            xgrid, ygrid, continuum[index], shading="nearest",
+            vmin=0.0, vmax=vmax, cmap="magma",
+        )
+        ax.contour(xgrid, ygrid, solid_mask.astype(float),
+                   levels=[0.5], colors="cyan", linewidths=0.5)
+        ax.set_title(f"Toner–Tu, t={times[index]:.2f}")
+        ax.set_aspect("equal")
+        ax.set_xlim(0, DOMAIN_WIDTH)
+        ax.set_ylim(0, DOMAIN_HEIGHT)
+        ax.grid(alpha=0.15)
+    axes[0, 0].set_ylabel("y / robot radii")
+    axes[1, 0].set_ylabel("y / robot radii")
+    for ax in axes[-1, :]:
+        ax.set_xlabel("x / robot radii")
+    fig.colorbar(image, ax=axes[1, :].tolist(), label="Continuum density")
+    fig.suptitle(
+        "Ten robots in a dead-end corridor: discrete mechanics vs Toner–Tu",
+        y=1.02,
+    )
+    fig.tight_layout()
+    fig.savefig(output / "dead_end_corridor_comparison.png",
+                dpi=170, bbox_inches="tight")
+    plt.close(fig)
+
+    # A compact time-series comparison of centre-of-mass progress and queueing.
+    fig, axes = plt.subplots(1, 2, figsize=(10, 4))
+    axes[0].plot(times, [r["x_centroid"] for r in mechanical_rows],
+                 label="Mechanical")
+    axes[0].plot(times, [r["x_centroid"] for r in continuum_rows],
+                 label="Toner–Tu")
+    axes[0].set_xlabel("Time")
+    axes[0].set_ylabel("Density/particle-weighted x centroid")
+    axes[0].legend()
+    axes[1].plot(times, [r["fraction_near_dead_end"] for r in mechanical_rows],
+                 label="Mechanical")
+    axes[1].plot(times, [r["fraction_near_dead_end"] for r in continuum_rows],
+                 label="Toner–Tu")
+    axes[1].set_xlabel("Time")
+    axes[1].set_ylabel("Fraction within 2R of dead end")
+    axes[1].legend()
+    for ax in axes:
+        ax.grid(alpha=0.3)
+    fig.tight_layout()
+    fig.savefig(output / "dead_end_corridor_metrics.png", dpi=170)
+    plt.close(fig)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--output-dir", default="results/dead_end_corridor")
+    parser.add_argument("--no-show", action="store_true")
+    args = parser.parse_args()
+    output = Path(args.output_dir)
+
+    results = run_experiment()
+    save_outputs(output, *results)
+    print(f"Saved dead-end corridor comparison to {output}")
+    print("Interpretation: Toner–Tu is a one-field continuum model; it does not "
+          "track ten persistent robot identities or heterogeneous preferred speeds.")
+    if not args.no_show:
+        image = plt.imread(output / "dead_end_corridor_comparison.png")
+        plt.figure(figsize=(16, 6))
+        plt.imshow(image)
+        plt.axis("off")
+        plt.show()
+
+
+if __name__ == "__main__":
+    main()
