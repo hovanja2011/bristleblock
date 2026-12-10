@@ -278,7 +278,10 @@ def run_experiment(show_live=False):
 
     times = [0.0]
     mechanical_history = [[robot.position.copy() for robot in robots]]
+    mechanical_velocity_history = [[robot.velocity.copy() for robot in robots]]
     continuum_history = [fields.rho.copy()]
+    continuum_vx_history = [fields.vx.copy()]
+    continuum_vy_history = [fields.vy.copy()]
     mechanical_rows = []
     continuum_rows = []
 
@@ -306,14 +309,22 @@ def run_experiment(show_live=False):
         mechanical_history.append(
             [robot.position.copy() for robot in robots]
         )
+        mechanical_velocity_history.append(
+            [robot.velocity.copy() for robot in robots]
+        )
         continuum_history.append(fields.rho.copy())
+        continuum_vx_history.append(fields.vx.copy())
+        continuum_vy_history.append(fields.vy.copy())
 
     if live_view is not None:
         live_view.close()
     return (
         np.asarray(times),
         np.asarray(mechanical_history),
+        np.asarray(mechanical_velocity_history),
         np.asarray(continuum_history),
+        np.asarray(continuum_vx_history),
+        np.asarray(continuum_vy_history),
         mechanical_rows,
         continuum_rows,
         grid,
@@ -370,9 +381,27 @@ def save_comparison_animation(output, times, mechanical, continuum, grid):
     plt.close(fig)
     print(f"Saved animation to {path}")
 
-def save_outputs(output, times, mechanical, continuum, mechanical_rows,
+def save_outputs(output, times, mechanical, mechanical_velocities,
+                 continuum, continuum_vx, continuum_vy, mechanical_rows,
                  continuum_rows, grid, solid_mask):
     output.mkdir(parents=True, exist_ok=True)
+
+    # Full sampled state history: all GIFs can be regenerated without
+    # rerunning either physical model.
+    np.savez_compressed(
+        output / "dead_end_corridor_history.npz",
+        times=times,
+        mechanical_positions=mechanical,
+        mechanical_velocities=mechanical_velocities,
+        continuum_rho=continuum,
+        continuum_vx=continuum_vx,
+        continuum_vy=continuum_vy,
+        grid_nx=GRID_NX,
+        grid_ny=GRID_NY,
+        grid_lx=DOMAIN_WIDTH,
+        grid_ly=DOMAIN_HEIGHT,
+        solid_mask=solid_mask,
+    )
 
     with (output / "dead_end_corridor_comparison.csv").open("w", newline="") as stream:
         writer = csv.writer(stream)
