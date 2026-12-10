@@ -59,7 +59,7 @@ def make_mechanical_setup():
     for index, speed in enumerate(SPEEDS):
         # A tiny alternating offset avoids an exactly symmetric single-file
         # initial condition without introducing a meaningful transverse bias.
-        y = CENTRE_Y + (0.08 * RADIUS if index % 2 else -0.08 * RADIUS)
+        y = CENTRE_Y + (RADIUS if index % 2 else -RADIUS)
         robots.append(Robot(
             position=(INITIAL_X[index], y),
             velocity=(speed, 0.0),
@@ -88,11 +88,11 @@ def make_continuum_setup():
         DOMAIN_HEIGHT,
         obstacles=(
             RoundedSegment((MOUTH_X, LOWER_WALL_Y),
-                           (DEAD_END_X, LOWER_WALL_Y), 0.08 * RADIUS),
+                           (DEAD_END_X, LOWER_WALL_Y), RADIUS),
             RoundedSegment((MOUTH_X, UPPER_WALL_Y),
-                           (DEAD_END_X, UPPER_WALL_Y), 0.08 * RADIUS),
+                           (DEAD_END_X, UPPER_WALL_Y), RADIUS),
             RoundedSegment((DEAD_END_X, LOWER_WALL_Y),
-                           (DEAD_END_X, UPPER_WALL_Y), 0.08 * RADIUS),
+                           (DEAD_END_X, UPPER_WALL_Y), RADIUS),
         ),
     )
     grid = geometry.grid(GRID_NX, GRID_NY)
@@ -100,6 +100,7 @@ def make_continuum_setup():
     x, y = grid.coordinates()
     rho = np.zeros((grid.ny, grid.nx), dtype=float)
     velocity_numerator = np.zeros_like(rho)
+    fluid_mask = ~domain.solid_mask
 
     # Each Gaussian carries one unit of mass. Their local velocity amplitudes
     # are the same free-running speeds used for the discrete robots.
@@ -108,6 +109,9 @@ def make_continuum_setup():
             -0.5 * ((x - x0)**2 + (y - CENTRE_Y)**2)
             / GAUSSIAN_WIDTH**2
         )
+        # Expand solid walls by one robot radius: the continuum density is
+        # compared with discrete robot centres, not with disk interiors.
+        gaussian[~fluid_mask] = 0.0
         gaussian /= np.sum(gaussian) * grid.dx * grid.dy
         rho += gaussian
         velocity_numerator += speed * gaussian
@@ -179,11 +183,11 @@ def domain_mask(fields, grid):
         DOMAIN_HEIGHT,
         obstacles=(
             RoundedSegment((MOUTH_X, LOWER_WALL_Y),
-                           (DEAD_END_X, LOWER_WALL_Y), 0.08 * RADIUS),
+                           (DEAD_END_X, LOWER_WALL_Y), RADIUS),
             RoundedSegment((MOUTH_X, UPPER_WALL_Y),
-                           (DEAD_END_X, UPPER_WALL_Y), 0.08 * RADIUS),
+                           (DEAD_END_X, UPPER_WALL_Y), RADIUS),
             RoundedSegment((DEAD_END_X, LOWER_WALL_Y),
-                           (DEAD_END_X, UPPER_WALL_Y), 0.08 * RADIUS),
+                           (DEAD_END_X, UPPER_WALL_Y), RADIUS),
         ),
     )
     return geometry.solid_mask(grid)
