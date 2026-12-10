@@ -1,10 +1,9 @@
-"""Compare nine equal-speed mechanical bristlebots with Toner–Tu in a corridor.
+"""Compare discrete bristlebots with a dense Toner–Tu continuum plug.
 
-The corridor has an open mouth on the left and a closed dead end on the right.
-It is twenty robot diameters long and five robot diameters wide. Nine robots
-start already inside it in a spaced 3-by-3 formation. All have the same initial
-speed R per time unit, but each has a different heading. The Toner–Tu model is
-a single-species continuum approximation and does not retain particle identities.
+Nine mechanical robots start spaced inside a long dead-end corridor. The
+continuum model represents a larger population initially concentrated near
+the open entrance and coherently moving toward the closed end. These are
+different initial conditions, not a particle-by-particle comparison.
 """
 import argparse
 import csv
@@ -91,7 +90,7 @@ def make_mechanical_setup():
 
 
 def make_continuum_setup():
-    """Create a continuum corridor with the same mouth, width and doubled length."""
+    """Create a dense continuum plug at the entrance of the same corridor."""
     geometry = MazeGeometry(
         DOMAIN_WIDTH,
         DOMAIN_HEIGHT,
