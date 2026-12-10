@@ -44,7 +44,6 @@ CONTINUUM_DT = 0.002
 SAMPLE_INTERVAL = 0.25
 GRID_NX, GRID_NY = 240, 72
 GAUSSIAN_WIDTH = 0.55 * RADIUS
-SEED = 17
 
 
 def make_mechanical_setup():
@@ -147,7 +146,7 @@ def mechanical_metrics(robots):
 
 
 def continuum_metrics(fields, grid):
-    fluid = ~domain_mask(fields, grid)
+    fluid = ~domain_mask(grid)
     weights = np.where(fluid, fields.rho, 0.0)
     mass = float(np.sum(weights) * grid.dx * grid.dy)
     if mass <= 0.0:
@@ -174,7 +173,7 @@ def continuum_metrics(fields, grid):
     }
 
 
-def domain_mask(fields, grid):
+def domain_mask(grid):
     """Return the obstacle mask used by this experiment's continuum domain."""
     # The mask is reconstructed from the same analytic geometry so the
     # diagnostics do not depend on private implementation attributes.
@@ -238,7 +237,7 @@ def run_experiment():
         mechanical_rows,
         continuum_rows,
         grid,
-        domain_mask(fields, grid),
+        domain_mask(grid),
     )
 
 
