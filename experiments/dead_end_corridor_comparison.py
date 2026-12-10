@@ -315,6 +315,55 @@ def run_experiment(show_live=False):
     )
 
 
+def save_comparison_animation(output, times, mechanical, continuum, grid):
+    """Save paired mechanics/continuum histories as a portable GIF."""
+    fig, axes = plt.subplots(1, 2, figsize=(12, 4.8))
+    colors = plt.get_cmap("viridis")(np.linspace(0.08, 0.92, N_ROBOTS))
+    circles = []
+    left = axes[0]
+    left.plot([MOUTH_X, DEAD_END_X], [LOWER_WALL_Y, LOWER_WALL_Y], "k-", lw=2)
+    left.plot([MOUTH_X, DEAD_END_X], [UPPER_WALL_Y, UPPER_WALL_Y], "k-", lw=2)
+    left.plot([DEAD_END_X, DEAD_END_X], [LOWER_WALL_Y, UPPER_WALL_Y], "k-", lw=2)
+    for i, position in enumerate(mechanical[0]):
+        patch = Circle(position, RADIUS, color=colors[i], alpha=0.85, ec="black", lw=0.5)
+        left.add_patch(patch)
+        circles.append(patch)
+    left.set_title("Mechanical robots (N=9)")
+
+    xgrid, ygrid = grid.coordinates()
+    right = axes[1]
+    vmax = max(float(np.max(frame)) for frame in continuum)
+    mesh = right.pcolormesh(xgrid, ygrid, continuum[0], shading="nearest",
+                            cmap="magma", vmin=0.0, vmax=max(vmax, 1e-12))
+    right.plot([MOUTH_X, DEAD_END_X], [LOWER_WALL_Y, LOWER_WALL_Y], color="cyan", lw=1.2)
+    right.plot([MOUTH_X, DEAD_END_X], [UPPER_WALL_Y, UPPER_WALL_Y], color="cyan", lw=1.2)
+    right.plot([DEAD_END_X, DEAD_END_X], [LOWER_WALL_Y, UPPER_WALL_Y], color="cyan", lw=1.2)
+    right.set_title(f"Toner–Tu continuum (mass={CONTINUUM_INITIAL_MASS:g})")
+    for ax in axes:
+        ax.set_aspect("equal")
+        ax.set_xlim(0, DOMAIN_WIDTH)
+        ax.set_ylim(0, DOMAIN_HEIGHT)
+        ax.set_xlabel("x / R")
+        ax.set_ylabel("y / R")
+        ax.grid(alpha=0.15)
+    fig.colorbar(mesh, ax=right, label="Density")
+    time_label = fig.suptitle(f"Simulation time: {times[0]:.2f}")
+    fig.tight_layout()
+
+    def update(frame):
+        for patch, position in zip(circles, mechanical[frame]):
+            patch.center = position
+        mesh.set_array(continuum[frame].ravel())
+        time_label.set_text(f"Simulation time: {times[frame]:.2f}")
+        return [*circles, mesh, time_label]
+
+    animation = FuncAnimation(fig, update, frames=len(times), interval=125,
+                              blit=False, repeat=True)
+    path = output / "dead_end_corridor_comparison.gif"
+    animation.save(path, writer=PillowWriter(fps=8), dpi=90)
+    plt.close(fig)
+    print(f"Saved animation to {path}")
+
 def save_outputs(output, times, mechanical, continuum, mechanical_rows,
                  continuum_rows, grid, solid_mask):
     output.mkdir(parents=True, exist_ok=True)
@@ -414,6 +463,9 @@ def save_outputs(output, times, mechanical, continuum, mechanical_rows,
     fig.tight_layout()
     fig.savefig(output / "dead_end_corridor_metrics.png", dpi=170)
     plt.close(fig)
+
+    # Encode the stored histories; the physical simulation is not rerun.
+    save_comparison_animation(output, times, mechanical, continuum, grid)
 
 
 def main():
