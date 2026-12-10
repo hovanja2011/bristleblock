@@ -36,7 +36,9 @@ UPPER_WALL_Y = LOWER_WALL_Y + CORRIDOR_WIDTH
 CENTRE_Y = 0.5 * (LOWER_WALL_Y + UPPER_WALL_Y)
 
 N_ROBOTS = 10
-SPEEDS = np.linspace(0.45, 1.35, N_ROBOTS)
+# Fast robots start behind slow robots, so the initial condition probes catch-up
+# and crowding rather than simply sending the fastest robot to the front.
+SPEEDS = np.linspace(1.35, 0.45, N_ROBOTS)
 INITIAL_X = 3.2 + 2.2 * np.arange(N_ROBOTS)
 FINAL_TIME = 8.0
 MECHANICAL_DT = 0.001
