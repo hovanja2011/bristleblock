@@ -1,4 +1,4 @@
-"""Compare ten heterogeneous mechanical bristlebots with a Toner–Tu corridor flow.
+"""Compare nine equal-speed mechanical bristlebots with Toner–Tu in a corridor.
 
 The corridor has an open mouth on the left and a closed dead end on the right.
 It is ten robot radii long and ten robot radii wide (five robot diameters).
@@ -195,13 +195,77 @@ def domain_mask(grid):
     return geometry.solid_mask(grid)
 
 
-def run_experiment():
+class LiveComparison:
+    """Update a side-by-side mechanics/continuum view during integration."""
+
+    def __init__(self, robots, fields, grid):
+        plt.ion()
+        self.fig, self.axes = plt.subplots(1, 2, figsize=(12, 5))
+        self.colors = plt.get_cmap("viridis")(np.linspace(0.08, 0.92, N_ROBOTS))
+        self.circles = []
+        ax = self.axes[0]
+        ax.plot([MOUTH_X, DEAD_END_X], [LOWER_WALL_Y, LOWER_WALL_Y], "k-", lw=2)
+        ax.plot([MOUTH_X, DEAD_END_X], [UPPER_WALL_Y, UPPER_WALL_Y], "k-", lw=2)
+        ax.plot([DEAD_END_X, DEAD_END_X], [LOWER_WALL_Y, UPPER_WALL_Y], "k-", lw=2)
+        for i, robot in enumerate(robots):
+            patch = Circle(robot.position, RADIUS, color=self.colors[i],
+                           alpha=0.85, ec="black", lw=0.5)
+            ax.add_patch(patch)
+            self.circles.append(patch)
+        ax.set_title("Mechanical robots")
+        self._format_axis(ax)
+
+        self.xgrid, self.ygrid = grid.coordinates()
+        ax = self.axes[1]
+        self.mesh = ax.pcolormesh(
+            self.xgrid, self.ygrid, fields.rho, shading="nearest", cmap="magma"
+        )
+        ax.plot([MOUTH_X, DEAD_END_X], [LOWER_WALL_Y, LOWER_WALL_Y],
+                color="cyan", lw=1.2)
+        ax.plot([MOUTH_X, DEAD_END_X], [UPPER_WALL_Y, UPPER_WALL_Y],
+                color="cyan", lw=1.2)
+        ax.plot([DEAD_END_X, DEAD_END_X], [LOWER_WALL_Y, UPPER_WALL_Y],
+                color="cyan", lw=1.2)
+        ax.set_title("Toner–Tu density")
+        self._format_axis(ax)
+        self.fig.colorbar(self.mesh, ax=ax, label="Density")
+        self.time_label = self.fig.suptitle("Simulation time: 0.00")
+        self.fig.tight_layout()
+        self.fig.show()
+        self.fig.canvas.draw()
+        self.fig.canvas.flush_events()
+
+    @staticmethod
+    def _format_axis(ax):
+        ax.set_aspect("equal")
+        ax.set_xlim(0, DOMAIN_WIDTH)
+        ax.set_ylim(0, DOMAIN_HEIGHT)
+        ax.set_xlabel("x / R")
+        ax.set_ylabel("y / R")
+        ax.grid(alpha=0.15)
+
+    def update(self, time, robots, fields):
+        for patch, robot in zip(self.circles, robots):
+            patch.center = robot.position
+        self.mesh.set_array(fields.rho.ravel())
+        self.mesh.set_clim(0.0, max(float(np.max(fields.rho)), 1e-12))
+        self.time_label.set_text(f"Simulation time: {time:.2f}")
+        self.fig.canvas.draw_idle()
+        self.fig.canvas.flush_events()
+        plt.pause(0.001)
+
+    def close(self):
+        plt.ioff()
+
+
+def run_experiment(show_live=False):
     robots, walls, contacts = make_mechanical_setup()
     fields, grid, domain, parameters = make_continuum_setup()
 
     mechanical_steps_per_sample = round(SAMPLE_INTERVAL / MECHANICAL_DT)
     continuum_steps_per_sample = round(SAMPLE_INTERVAL / CONTINUUM_DT)
     solid_mask = domain.solid_mask
+    live_view = LiveComparison(robots, fields, grid) if show_live else None
     n_samples = round(FINAL_TIME / SAMPLE_INTERVAL)
 
     times = [0.0]
@@ -216,6 +280,8 @@ def run_experiment():
         c = continuum_metrics(fields, grid, solid_mask)
         mechanical_rows.append({"time": time, **m})
         continuum_rows.append({"time": time, **c})
+        if live_view is not None:
+            live_view.update(time, robots, fields)
         if sample == n_samples:
             break
 
@@ -234,6 +300,8 @@ def run_experiment():
         )
         continuum_history.append(fields.rho.copy())
 
+    if live_view is not None:
+        live_view.close()
     return (
         np.asarray(times),
         np.asarray(mechanical_history),
@@ -349,20 +417,17 @@ def save_outputs(output, times, mechanical, continuum, mechanical_rows,
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--output-dir", default="results/dead_end_corridor")
-    parser.add_argument("--no-show", action="store_true")
+    parser.add_argument("--no-show", action="store_true",
+                        help="Disable the live animation (for headless runs)")
     args = parser.parse_args()
     output = Path(args.output_dir)
 
-    results = run_experiment()
+    results = run_experiment(show_live=not args.no_show)
     save_outputs(output, *results)
     print(f"Saved dead-end corridor comparison to {output}")
     print("Initial condition: 9 robots in a 3x3 formation; |v| = R per time unit, "
           "with three distinct headings. Toner–Tu is a continuum approximation.")
     if not args.no_show:
-        image = plt.imread(output / "dead_end_corridor_comparison.png")
-        plt.figure(figsize=(16, 6))
-        plt.imshow(image)
-        plt.axis("off")
         plt.show()
 
 
