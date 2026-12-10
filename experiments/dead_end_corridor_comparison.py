@@ -12,6 +12,7 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 from matplotlib.patches import Circle
+from matplotlib.animation import FuncAnimation, PillowWriter
 import numpy as np
 
 from bristlebots.contacts import ContactParameters
@@ -51,7 +52,9 @@ MECHANICAL_DT = 0.001
 CONTINUUM_DT = 0.002
 SAMPLE_INTERVAL = 0.25
 GRID_NX, GRID_NY = 240, 72
-GAUSSIAN_WIDTH = 0.55 * RADIUS
+CONTINUUM_INITIAL_MASS = 30.0
+CONTINUUM_PLUG_LENGTH = 15.0 * RADIUS
+CONTINUUM_EDGE_WIDTH = 0.45 * RADIUS
 
 
 def make_mechanical_setup():
@@ -104,31 +107,34 @@ def make_continuum_setup():
     grid = geometry.grid(GRID_NX, GRID_NY)
     domain = geometry.operators(grid)
     x, y = grid.coordinates()
-    rho = np.zeros((grid.ny, grid.nx), dtype=float)
-    vx_numerator = np.zeros_like(rho)
-    vy_numerator = np.zeros_like(rho)
     fluid_mask = ~domain.solid_mask
 
-    # Each Gaussian carries one unit of mass. Initial velocity vectors match
-    # the nine discrete robots: equal magnitudes, different headings.
-    for x0, y0, theta in zip(INITIAL_X, INITIAL_Y, HEADINGS):
-        gaussian = np.exp(
-            -0.5 * ((x - x0)**2 + (y - y0)**2)
-            / GAUSSIAN_WIDTH**2
-        )
-        # Expand solid walls by one robot radius: the continuum density is
-        # compared with discrete robot centres, not with disk interiors.
-        gaussian[~fluid_mask] = 0.0
-        gaussian /= np.sum(gaussian) * grid.dx * grid.dy
-        rho += gaussian
-        vx_numerator += INITIAL_SPEED * np.cos(theta) * gaussian
-        vy_numerator += INITIAL_SPEED * np.sin(theta) * gaussian
+    # Smooth dense plug at the open entrance, moving coherently toward the
+    # dead end. Its integral is the coarse-grained number of robots.
+    edge = CONTINUUM_EDGE_WIDTH
+    x_left = MOUTH_X + 0.25 * RADIUS
+    x_right = x_left + CONTINUUM_PLUG_LENGTH
+    y_low = LOWER_WALL_Y + RADIUS + 0.25 * RADIUS
+    y_high = UPPER_WALL_Y - RADIUS - 0.25 * RADIUS
+    window_x = (
+        0.5 * (1.0 + np.tanh((x - x_left) / edge))
+        * 0.5 * (1.0 + np.tanh((x_right - x) / edge))
+    )
+    window_y = (
+        0.5 * (1.0 + np.tanh((y - y_low) / edge))
+        * 0.5 * (1.0 + np.tanh((y_high - y) / edge))
+    )
+    rho = window_x * window_y
+    rho[~fluid_mask] = 0.0
+    rho *= CONTINUUM_INITIAL_MASS / (np.sum(rho) * grid.dx * grid.dy)
 
-    vx = np.divide(vx_numerator, rho, out=np.zeros_like(rho), where=rho > 1e-12)
-    vy = np.divide(vy_numerator, rho, out=np.zeros_like(rho), where=rho > 1e-12)
+    # All occupied cells initially move toward the closed end (+x).
+    occupied = rho > 1e-8 * float(np.max(rho))
+    vx = np.where(occupied, INITIAL_SPEED, 0.0)
+    vy = np.zeros_like(rho)
     fields = domain.mask_fields(Fields(rho, vx, vy))
-
-    # The single-species Toner–Tu field has one preferred speed, equal to R/time.
+    # The ordered Toner–Tu state has preferred speed R/time; its mass represents
+    # a much larger population than the nine-particle mechanical sample.
     parameters = TonerTuParameters(
         alpha=INITIAL_SPEED**2,
         beta=1.0,
@@ -479,9 +485,11 @@ def main():
     results = run_experiment(show_live=not args.no_show)
     save_outputs(output, *results)
     print(f"Saved dead-end corridor comparison to {output}")
-    print("Initial condition: 9 spaced robots already inside the corridor; "
-          "|v| = R per time unit and nine distinct headings. Toner–Tu is a "
-          "continuum approximation.")
+    print("Mechanical initial condition: 9 spaced robots inside the corridor "
+          "with distinct headings.")
+    print(f"Toner–Tu initial condition: a coherent dense plug near the open "
+          f"entrance, moving toward the dead end; integrated mass = "
+          f"{CONTINUUM_INITIAL_MASS:g}.")
     if not args.no_show:
         plt.show()
 
