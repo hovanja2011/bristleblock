@@ -127,9 +127,10 @@ def make_continuum_setup():
     rho[~fluid_mask] = 0.0
     rho *= CONTINUUM_INITIAL_MASS / (np.sum(rho) * grid.dx * grid.dy)
 
-    # All occupied cells initially move toward the closed end (+x).
-    occupied = rho > 1e-8 * float(np.max(rho))
-    vx = np.where(occupied, INITIAL_SPEED, 0.0)
+    # The polar velocity field is uniformly oriented toward the dead end.
+    # This avoids halving the advective flux at the edge of the density plug
+    # when face velocities are interpolated from neighboring grid cells.
+    vx = np.full_like(rho, INITIAL_SPEED)
     vy = np.zeros_like(rho)
     fields = domain.mask_fields(Fields(rho, vx, vy))
     # The ordered Toner–Tu state has preferred speed R/time; its mass represents
