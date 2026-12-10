@@ -56,7 +56,7 @@ python mazes/experiments/rounded_obstacle_validation.py
 python experiments/dead_end_corridor_comparison.py
 ~~~
 
-Every experiment accepts --output-dir PATH and --no-show. The dead-end corridor comparison places nine equal-speed robots in a 3×3 formation at the entrance of a dead-end corridor. The corridor is five robot diameters wide and ten robot diameters long; initial speed is one radius per time unit, with three different headings. When run locally, it displays a live side-by-side animation of the mechanical robots and Toner–Tu density during integration (one visual update every 0.25 simulation-time units). Use --no-show for headless runs such as GitHub Actions. It also writes paired snapshots, metric time series and individual mechanical robot trajectories. Toner–Tu remains a continuum approximation rather than a model of nine persistent particles.
+Every experiment accepts --output-dir PATH and --no-show. The dead-end corridor comparison places nine equal-speed robots already inside a dead-end corridor in a spaced 3×3 formation. The corridor is five robot diameters wide and twenty robot diameters long (twice the previous length); initial speed is one radius per time unit, and all nine robots have different headings. When run locally, it displays a live side-by-side animation of the mechanical robots and Toner–Tu density during integration (one visual update every 0.25 simulation-time units). Use --no-show for headless runs such as GitHub Actions. It also writes paired snapshots, metric time series and individual mechanical robot trajectories. Toner–Tu remains a continuum approximation rather than a model of nine persistent particles.
 
 ## Rounded maze geometry example
 
