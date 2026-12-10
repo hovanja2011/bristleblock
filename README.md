@@ -58,6 +58,27 @@ python experiments/dead_end_corridor_comparison.py
 
 Every experiment accepts --output-dir PATH and --no-show. The dead-end corridor is five robot diameters wide and twenty robot diameters long. The mechanical model has nine equal-speed robots already inside it in a spaced 3×3 arrangement, with different headings. The Toner–Tu model now represents a larger population: a smooth dense plug with integrated mass 30 is initially placed just inside the open end and moves coherently toward the closed end. This is a continuum hydrodynamic scenario, not a particle-by-particle match to the nine-robot run; interpreting it as the large-population limit requires calibration of the continuum coefficients against many-particle simulations. Locally, a live side-by-side view updates during integration every 0.25 simulation-time units. After integration, the stored histories are encoded as results/dead_end_corridor/dead_end_corridor_comparison.gif, alongside paired snapshots, metric time series and individual mechanical robot trajectories. The GIF is generated from saved simulation histories, so the physical calculation is not repeated. Use --no-show for headless runs such as GitHub Actions.
 
+
+## Simple rounded maze variants
+
+A separate geometry catalogue is available on the `experiment/simple-rounded-mazes`
+branch. It contains a straight dead-end corridor, an L-turn, an S-bend, a U-turn
+and a T-junction. Every wall segment is built with a rounding/cap radius of
+`2 * ROBOT_RADIUS`. The layouts use the same domain and coordinate scale so
+they can be compared without changing the plotting window.
+
+Generate geometry-mask previews with:
+
+~~~bash
+python experiments/rounded_maze_variants.py
+~~~
+
+The PNG previews are written to `results/maze_variants/`. This first step
+defines and visualizes the geometries only; it does not yet run the mechanical
+or Toner–Tu dynamics. In particular, the discrete `bristlebots.Wall` contact
+model still needs a rounded-wall representation before the same corner shape
+can be claimed for both models.
+
 ## Rounded maze geometry example
 
 ~~~python
