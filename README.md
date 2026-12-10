@@ -53,9 +53,18 @@ Run one experiment by itself:
 python bristlebots/experiments/contact_parameter_sweep.py
 python toner_tu/experiments/nonlinear_spatial_dynamics.py
 python mazes/experiments/rounded_obstacle_validation.py
+python experiments/dead_end_corridor_comparison.py
 ~~~
 
-Every experiment accepts --output-dir PATH and --no-show.
+Every experiment accepts --output-dir PATH and --no-show. The dead-end corridor is five robot diameters wide and twenty robot diameters long. The mechanical model has nine equal-speed robots already inside it in a spaced 3×3 arrangement, with different headings. The Toner–Tu model now represents a larger population: a smooth dense plug with integrated mass 30 is initially placed just inside the open end and moves coherently toward the closed end. This is a continuum hydrodynamic scenario, not a particle-by-particle match to the nine-robot run; interpreting it as the large-population limit requires calibration of the continuum coefficients against many-particle simulations. Locally, a live side-by-side view updates during integration every 0.25 simulation-time units. After integration, the sampled state is saved to results/dead_end_corridor/dead_end_corridor_history.npz. It contains mechanical positions and instantaneous velocities, plus Toner–Tu density and both velocity components at every saved time. The existing side-by-side comparison GIF is retained, and a post-processing script creates two additional files: dead_end_corridor_trajectories.gif (mechanical robot tracks alongside the continuum density-centroid path) and dead_end_corridor_speeds.gif (instantaneous mechanical velocities and the continuum speed field with velocity arrows). These GIFs are generated from the saved NPZ archive; rerendering them does not repeat the physical simulation. To regenerate them later, run:
+
+~~~bash
+python experiments/visualize_dead_end_corridor.py \
+  --input results/dead_end_corridor/dead_end_corridor_history.npz \
+  --output-dir results/dead_end_corridor
+~~~
+
+Use --no-show for headless runs such as GitHub Actions.
 
 ## Rounded maze geometry example
 

@@ -17,6 +17,7 @@ SCRIPTS = (
     "toner_tu/experiments/nonlinear_ordering_validation.py",
     "toner_tu/experiments/nonlinear_spatial_dynamics.py",
     "mazes/experiments/rounded_obstacle_validation.py",
+    "experiments/dead_end_corridor_comparison.py",
 )
 TABLES = (
     "free_motion_validation.csv", "rotational_convergence.csv",
@@ -24,6 +25,7 @@ TABLES = (
     "contact_parameter_sweep.csv", "periodic_acoustic_convergence.csv",
     "damped_acoustic_mode.csv", "nonlinear_ordering.csv",
     "nonlinear_spatial_dynamics.csv", "rounded_obstacle_validation.csv",
+    "dead_end_corridor_comparison.csv",
 )
 
 
@@ -61,8 +63,9 @@ def main():
         "summary.csv concatenates rows; unlike error measures must not be "
         "compared without consulting each benchmark description.\\n\\n"
         "PNG figures show analytical/reference comparisons, parameter sweeps, "
-        "geometry refinement and nonlinear field diagnostics. Interactive "
-        "animations are opened by the Toner–Tu and bristlebots experiments.\\n"
+        "geometry refinement, nonlinear field diagnostics and the dead-end "
+        "corridor comparison. Interactive animations are opened by the "
+        "Toner–Tu and bristlebots experiments.\\n"
     )
     print(f"Validation suite complete. Results: {output}")
 
