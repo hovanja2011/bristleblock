@@ -58,7 +58,7 @@ def make_mechanical_setup():
     for index, speed in enumerate(SPEEDS):
         # A tiny alternating offset avoids an exactly symmetric single-file
         # initial condition without introducing a meaningful transverse bias.
-        y = CENTRE_Y + (RADIUS if index % 2 else -RADIUS)
+        y = CENTRE_Y + (0.08 * RADIUS if index % 2 else -0.08 * RADIUS)
         robots.append(Robot(
             position=(INITIAL_X[index], y),
             velocity=(speed, 0.0),
