@@ -1,10 +1,10 @@
 """Compare nine equal-speed mechanical bristlebots with Toner–Tu in a corridor.
 
 The corridor has an open mouth on the left and a closed dead end on the right.
-It is ten robot radii long and ten robot radii wide (five robot diameters).
-Nine robots start in a 3-by-3 formation at the entrance. All have the same
-initial speed R per time unit; their headings differ. The Toner–Tu model is a
-single-species continuum approximation and does not retain particle identities.
+It is twenty robot diameters long and five robot diameters wide. Nine robots
+start already inside it in a spaced 3-by-3 formation. All have the same initial
+speed R per time unit, but each has a different heading. The Toner–Tu model is
+a single-species continuum approximation and does not retain particle identities.
 """
 import argparse
 import csv
@@ -27,8 +27,8 @@ from toner_tu.solver import integrate
 # Lengths are measured in robot radii.
 RADIUS = 1.0
 CORRIDOR_WIDTH = 10.0 * RADIUS  # five robot diameters
-CORRIDOR_LENGTH = 20.0 * RADIUS  # ten robot diameters
-DOMAIN_WIDTH = 31.0 * RADIUS
+CORRIDOR_LENGTH = 40.0 * RADIUS  # twenty robot diameters (twice the previous length)
+DOMAIN_WIDTH = 51.0 * RADIUS
 DOMAIN_HEIGHT = 14.0 * RADIUS
 MOUTH_X = 8.5 * RADIUS
 DEAD_END_X = MOUTH_X + CORRIDOR_LENGTH
@@ -38,11 +38,13 @@ CENTRE_Y = 0.5 * (LOWER_WALL_Y + UPPER_WALL_Y)
 
 N_ROBOTS = 9
 INITIAL_SPEED = RADIUS  # one robot radius per unit time
-# Three rows along the corridor axis, three columns across its entrance.
-INITIAL_X = np.repeat(np.array([2.4, 4.7, 7.0]) * RADIUS, 3)
-INITIAL_Y = CENTRE_Y + np.tile(np.array([-2.2, 0.0, 2.2]) * RADIUS, 3)
-# Bottom, middle and top columns are aimed toward the corridor axis.
-HEADINGS = np.tile(np.array([np.deg2rad(18.0), 0.0, -np.deg2rad(18.0)]), 3)
+# Nine robots start inside the corridor, with clear gaps between their centres.
+# Three longitudinal positions and three transverse positions form a 3-by-3 array.
+INITIAL_X = np.repeat(MOUTH_X + np.array([3.0, 8.0, 13.0]) * RADIUS, 3)
+INITIAL_Y = CENTRE_Y + np.tile(np.array([-2.5, 0.0, 2.5]) * RADIUS, 3)
+# Every robot has its own heading; all initially move generally toward the dead end.
+HEADINGS = np.deg2rad(np.array([-20.0, -15.0, -10.0, -5.0, 0.0,
+                                5.0, 10.0, 15.0, 20.0]))
 SPEEDS = np.full(N_ROBOTS, INITIAL_SPEED)
 FINAL_TIME = 24.0
 MECHANICAL_DT = 0.001
@@ -53,7 +55,7 @@ GAUSSIAN_WIDTH = 0.55 * RADIUS
 
 
 def make_mechanical_setup():
-    """Create the corridor and nine equal-speed robots in a 3-by-3 formation."""
+    """Create the corridor and nine equal-speed robots already inside it."""
     walls = [
         Wall((MOUTH_X, LOWER_WALL_Y), (DEAD_END_X, LOWER_WALL_Y)),
         Wall((MOUTH_X, UPPER_WALL_Y), (DEAD_END_X, UPPER_WALL_Y)),
@@ -86,7 +88,7 @@ def make_mechanical_setup():
 
 
 def make_continuum_setup():
-    """Create a continuum corridor with the same mouth, width and dead end."""
+    """Create a continuum corridor with the same mouth, width and doubled length."""
     geometry = MazeGeometry(
         DOMAIN_WIDTH,
         DOMAIN_HEIGHT,
@@ -425,8 +427,9 @@ def main():
     results = run_experiment(show_live=not args.no_show)
     save_outputs(output, *results)
     print(f"Saved dead-end corridor comparison to {output}")
-    print("Initial condition: 9 robots in a 3x3 formation; |v| = R per time unit, "
-          "with three distinct headings. Toner–Tu is a continuum approximation.")
+    print("Initial condition: 9 spaced robots already inside the corridor; "
+          "|v| = R per time unit and nine distinct headings. Toner–Tu is a "
+          "continuum approximation.")
     if not args.no_show:
         plt.show()
 
