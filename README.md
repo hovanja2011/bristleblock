@@ -53,9 +53,10 @@ Run one experiment by itself:
 python bristlebots/experiments/contact_parameter_sweep.py
 python toner_tu/experiments/nonlinear_spatial_dynamics.py
 python mazes/experiments/rounded_obstacle_validation.py
+python experiments/dead_end_corridor_comparison.py
 ~~~
 
-Every experiment accepts --output-dir PATH and --no-show.
+Every experiment accepts --output-dir PATH and --no-show. The dead-end corridor comparison writes paired mechanical/Toner–Tu snapshots, metric time series and individual mechanical robot trajectories.
 
 ## Rounded maze geometry example
 
