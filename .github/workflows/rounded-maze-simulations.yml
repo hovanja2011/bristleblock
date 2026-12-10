@@ -1,0 +1,48 @@
+name: Rounded maze simulations
+
+on:
+  push:
+    branches:
+      - experiment/simple-rounded-mazes
+    paths:
+      - "bristlebots/**"
+      - "mazes/**"
+      - "toner_tu/**"
+      - "experiments/rounded_maze_variants.py"
+      - "experiments/run_rounded_maze_simulations.py"
+      - ".github/workflows/rounded-maze-simulations.yml"
+  workflow_dispatch:
+    inputs:
+      final_time:
+        description: "Physical simulation time"
+        required: false
+        default: "8.0"
+
+jobs:
+  test-and-simulate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install model packages
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e "./toner_tu[viz,test]"
+          python -m pip install -e "./mazes"
+          python -m pip install -e "./bristlebots[test]"
+      - name: Test capsule wall contact
+        run: python -m pytest bristlebots/tests/test_capsule_wall.py
+      - name: Run all rounded maze simulations
+        env:
+          FINAL_TIME: ${{ github.event.inputs.final_time || '8.0' }}
+        run: |
+          python experiments/run_rounded_maze_simulations.py \
+            --final-time "$FINAL_TIME" --output-dir results/maze_simulations
+      - name: Upload results
+        uses: actions/upload-artifact@v4
+        with:
+          name: rounded-maze-simulations
+          path: results/maze_simulations/
+          if-no-files-found: error
