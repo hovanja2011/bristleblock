@@ -41,23 +41,9 @@ def draw_corridor(ax):
     ax.grid(alpha=0.15)
 
 
-def density_centroid(rho_history, xgrid, dx, dy):
-    masses = np.sum(rho_history, axis=(1, 2)) * dx * dy
-    x_positions = np.full(len(masses), np.nan)
-    y_positions = np.full(len(masses), np.nan)
-    for k, mass in enumerate(masses):
-        if mass > 0:
-            weights = rho_history[k]
-            x_positions[k] = np.sum(weights * xgrid) * dx * dy / mass
-            y_positions[k] = np.sum(weights * YGRID) * dx * dy / mass
-    return x_positions, y_positions
-
-
 def make_trajectory_gif(path, times, positions, rho, grid):
     n_frames, n_robots, _ = positions.shape
     xgrid, ygrid = grid.coordinates()
-    global YGRID
-    YGRID = ygrid
 
     fig, axes = plt.subplots(1, 2, figsize=(12, 4.8))
     left, right = axes
