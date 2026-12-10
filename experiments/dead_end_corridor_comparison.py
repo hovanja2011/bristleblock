@@ -41,8 +41,8 @@ INITIAL_SPEED = RADIUS  # one robot radius per unit time
 # Three rows along the corridor axis, three columns across its entrance.
 INITIAL_X = np.repeat(np.array([2.4, 4.7, 7.0]) * RADIUS, 3)
 INITIAL_Y = CENTRE_Y + np.tile(np.array([-2.2, 0.0, 2.2]) * RADIUS, 3)
-# Top, middle and bottom columns are aimed slightly toward the corridor axis.
-HEADINGS = np.tile(np.array([-np.deg2rad(18.0), 0.0, np.deg2rad(18.0)]), 3)
+# Bottom, middle and top columns are aimed toward the corridor axis.
+HEADINGS = np.tile(np.array([np.deg2rad(18.0), 0.0, -np.deg2rad(18.0)]), 3)
 SPEEDS = np.full(N_ROBOTS, INITIAL_SPEED)
 FINAL_TIME = 24.0
 MECHANICAL_DT = 0.001
