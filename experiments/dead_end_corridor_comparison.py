@@ -1,10 +1,10 @@
 """Compare ten heterogeneous mechanical bristlebots with a Toner–Tu corridor flow.
 
 The corridor has an open mouth on the left and a closed dead end on the right.
-Its wall-to-wall width is five robot radii. Mechanical robots retain individual
-propulsion speeds. The Toner–Tu model is a single-species continuum model, so
-its initial velocity field is seeded with the same ten local speed values; it
-does not retain ten particle identities or ten independent preferred speeds.
+It is ten robot radii long and ten robot radii wide (five robot diameters).
+Nine robots start in a 3-by-3 formation at the entrance. All have the same
+initial speed R per time unit; their headings differ. The Toner–Tu model is a
+single-species continuum approximation and does not retain particle identities.
 """
 import argparse
 import csv
@@ -26,21 +26,25 @@ from toner_tu.solver import integrate
 
 # Lengths are measured in robot radii.
 RADIUS = 1.0
-CORRIDOR_WIDTH = 5.0 * RADIUS
-DOMAIN_WIDTH = 30.0 * RADIUS
-DOMAIN_HEIGHT = 9.0 * RADIUS
-MOUTH_X = 2.0 * RADIUS
-DEAD_END_X = 28.0 * RADIUS
+CORRIDOR_WIDTH = 10.0 * RADIUS  # five robot diameters
+CORRIDOR_LENGTH = 20.0 * RADIUS  # ten robot diameters
+DOMAIN_WIDTH = 31.0 * RADIUS
+DOMAIN_HEIGHT = 14.0 * RADIUS
+MOUTH_X = 8.5 * RADIUS
+DEAD_END_X = MOUTH_X + CORRIDOR_LENGTH
 LOWER_WALL_Y = 2.0 * RADIUS
 UPPER_WALL_Y = LOWER_WALL_Y + CORRIDOR_WIDTH
 CENTRE_Y = 0.5 * (LOWER_WALL_Y + UPPER_WALL_Y)
 
-N_ROBOTS = 10
-# Fast robots start behind slow robots, so the initial condition probes catch-up
-# and crowding rather than simply sending the fastest robot to the front.
-SPEEDS = np.linspace(1.35, 0.45, N_ROBOTS)
-INITIAL_X = 3.2 + 2.2 * np.arange(N_ROBOTS)
-FINAL_TIME = 8.0
+N_ROBOTS = 9
+INITIAL_SPEED = RADIUS  # one robot radius per unit time
+# Three rows along the corridor axis, three columns across its entrance.
+INITIAL_X = np.repeat(np.array([2.4, 4.7, 7.0]) * RADIUS, 3)
+INITIAL_Y = CENTRE_Y + np.tile(np.array([-2.2, 0.0, 2.2]) * RADIUS, 3)
+# Top, middle and bottom columns are aimed slightly toward the corridor axis.
+HEADINGS = np.tile(np.array([-np.deg2rad(18.0), 0.0, np.deg2rad(18.0)]), 3)
+SPEEDS = np.full(N_ROBOTS, INITIAL_SPEED)
+FINAL_TIME = 24.0
 MECHANICAL_DT = 0.001
 CONTINUUM_DT = 0.002
 SAMPLE_INTERVAL = 0.25
@@ -49,7 +53,7 @@ GAUSSIAN_WIDTH = 0.55 * RADIUS
 
 
 def make_mechanical_setup():
-    """Create the open-ended corridor walls and ten speed-distinct robots."""
+    """Create the corridor and nine equal-speed robots in a 3-by-3 formation."""
     walls = [
         Wall((MOUTH_X, LOWER_WALL_Y), (DEAD_END_X, LOWER_WALL_Y)),
         Wall((MOUTH_X, UPPER_WALL_Y), (DEAD_END_X, UPPER_WALL_Y)),
@@ -58,13 +62,12 @@ def make_mechanical_setup():
     drag = 1.0
     robots = []
     for index, speed in enumerate(SPEEDS):
-        # A tiny alternating offset avoids an exactly symmetric single-file
-        # initial condition without introducing a meaningful transverse bias.
-        y = CENTRE_Y + (0.08 * RADIUS if index % 2 else -0.08 * RADIUS)
+        theta = float(HEADINGS[index])
+        velocity = (speed * np.cos(theta), speed * np.sin(theta))
         robots.append(Robot(
-            position=(INITIAL_X[index], y),
-            velocity=(speed, 0.0),
-            theta=0.0,
+            position=(INITIAL_X[index], INITIAL_Y[index]),
+            velocity=velocity,
+            theta=theta,
             radius=RADIUS,
             mass=1.0,
             propulsion_force=drag * speed,
@@ -100,14 +103,15 @@ def make_continuum_setup():
     domain = geometry.operators(grid)
     x, y = grid.coordinates()
     rho = np.zeros((grid.ny, grid.nx), dtype=float)
-    velocity_numerator = np.zeros_like(rho)
+    vx_numerator = np.zeros_like(rho)
+    vy_numerator = np.zeros_like(rho)
     fluid_mask = ~domain.solid_mask
 
-    # Each Gaussian carries one unit of mass. Their local velocity amplitudes
-    # are the same free-running speeds used for the discrete robots.
-    for x0, speed in zip(INITIAL_X, SPEEDS):
+    # Each Gaussian carries one unit of mass. Initial velocity vectors match
+    # the nine discrete robots: equal magnitudes, different headings.
+    for x0, y0, theta in zip(INITIAL_X, INITIAL_Y, HEADINGS):
         gaussian = np.exp(
-            -0.5 * ((x - x0)**2 + (y - CENTRE_Y)**2)
+            -0.5 * ((x - x0)**2 + (y - y0)**2)
             / GAUSSIAN_WIDTH**2
         )
         # Expand solid walls by one robot radius: the continuum density is
@@ -115,19 +119,16 @@ def make_continuum_setup():
         gaussian[~fluid_mask] = 0.0
         gaussian /= np.sum(gaussian) * grid.dx * grid.dy
         rho += gaussian
-        velocity_numerator += speed * gaussian
+        vx_numerator += INITIAL_SPEED * np.cos(theta) * gaussian
+        vy_numerator += INITIAL_SPEED * np.sin(theta) * gaussian
 
-    vx = np.divide(
-        velocity_numerator, rho,
-        out=np.zeros_like(rho), where=rho > 1e-12,
-    )
-    fields = domain.mask_fields(Fields(rho, vx, np.zeros_like(vx)))
+    vx = np.divide(vx_numerator, rho, out=np.zeros_like(rho), where=rho > 1e-12)
+    vy = np.divide(vy_numerator, rho, out=np.zeros_like(rho), where=rho > 1e-12)
+    fields = domain.mask_fields(Fields(rho, vx, vy))
 
-    # A single-species Toner–Tu fluid has one local preferred ordered speed.
-    # Choose it to equal the mean of the ten mechanical free-running speeds.
-    mean_speed = float(np.mean(SPEEDS))
+    # The single-species Toner–Tu field has one preferred speed, equal to R/time.
     parameters = TonerTuParameters(
-        alpha=mean_speed**2,
+        alpha=INITIAL_SPEED**2,
         beta=1.0,
         sigma=0.12,
         diffusion=0.025,
@@ -314,7 +315,7 @@ def save_outputs(output, times, mechanical, continuum, mechanical_rows,
         ax.set_xlabel("x / robot radii")
     fig.colorbar(image, ax=axes[1, :].tolist(), label="Continuum density")
     fig.suptitle(
-        "Ten robots in a dead-end corridor: discrete mechanics vs Toner–Tu",
+        "Nine equal-speed robots in a dead-end corridor: mechanics vs Toner–Tu",
         y=1.02,
     )
     fig.tight_layout()
@@ -355,8 +356,8 @@ def main():
     results = run_experiment()
     save_outputs(output, *results)
     print(f"Saved dead-end corridor comparison to {output}")
-    print("Interpretation: Toner–Tu is a one-field continuum model; it does not "
-          "track ten persistent robot identities or heterogeneous preferred speeds.")
+    print("Initial condition: 9 robots in a 3x3 formation; |v| = R per time unit, "
+          "with three distinct headings. Toner–Tu is a continuum approximation.")
     if not args.no_show:
         image = plt.imread(output / "dead_end_corridor_comparison.png")
         plt.figure(figsize=(16, 6))
