@@ -32,8 +32,8 @@ jobs:
           python -m pip install -e "./toner_tu[viz,test]"
           python -m pip install -e "./mazes"
           python -m pip install -e "./bristlebots[test]"
-      - name: Test capsule wall contact
-        run: python -m pytest bristlebots/tests/test_capsule_wall.py
+      - name: Test thin-wall geometry and mechanical contacts
+        run: python -m pytest mazes/tests/test_geometry.py bristlebots/tests/test_wall_collision.py
       - name: Run all rounded maze simulations
         env:
           FINAL_TIME: ${{ github.event.inputs.final_time || '8.0' }}
