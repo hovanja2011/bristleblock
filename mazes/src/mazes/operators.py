@@ -39,19 +39,19 @@ class MazeDomainOperators:
         if dx == 1:
             neighbour[:, -1], solid_neighbour[:, -1] = field[:, -1], True
             face_x = np.broadcast_to((np.arange(self.grid.nx)+1)*self.grid.dx, field.shape)
-            blocked_face = self.geometry.signed_distance(face_x, y) <= 0.0
+            blocked_face = self.geometry.signed_distance(face_x, y) <= 0.5*min(grid.dx, grid.dy)
         elif dx == -1:
             neighbour[:, 0], solid_neighbour[:, 0] = field[:, 0], True
             face_x = np.broadcast_to(np.arange(self.grid.nx)*self.grid.dx, field.shape)
-            blocked_face = self.geometry.signed_distance(face_x, y) <= 0.0
+            blocked_face = self.geometry.signed_distance(face_x, y) <= 0.5*min(grid.dx, grid.dy)
         elif dy == 1:
             neighbour[-1, :], solid_neighbour[-1, :] = field[-1, :], True
             face_y = np.broadcast_to(((np.arange(self.grid.ny)+1)*self.grid.dy)[:, None], field.shape)
-            blocked_face = self.geometry.signed_distance(x, face_y) <= 0.0
+            blocked_face = self.geometry.signed_distance(x, face_y) <= 0.5*min(grid.dx, grid.dy)
         else:
             neighbour[0, :], solid_neighbour[0, :] = field[0, :], True
             face_y = np.broadcast_to((np.arange(self.grid.ny)*self.grid.dy)[:, None], field.shape)
-            blocked_face = self.geometry.signed_distance(x, face_y) <= 0.0
+            blocked_face = self.geometry.signed_distance(x, face_y) <= 0.5*min(grid.dx, grid.dy)
         return np.where(solid_neighbour | blocked_face, field, neighbour)
     def gradient(self, field, grid):
         self._check(field, "field")
@@ -107,8 +107,8 @@ class MazeDomainOperators:
         y_at_x_faces = np.broadcast_to(y_centres[:, :1], x_face_interior.shape)
         y_face_interior = y_face[1:-1, :]
         x_at_y_faces = np.broadcast_to(x_centres[:1, :], y_face_interior.shape)
-        obstacle_x = self.geometry.signed_distance(x_face_interior, y_at_x_faces) <= 0.0
-        obstacle_y = self.geometry.signed_distance(x_at_y_faces, y_face_interior) <= 0.0
+        obstacle_x = self.geometry.signed_distance(x_face_interior, y_at_x_faces) <= 0.5*min(grid.dx, grid.dy)
+        obstacle_y = self.geometry.signed_distance(x_at_y_faces, y_face_interior) <= 0.5*min(grid.dx, grid.dy)
         fluid_x = ~(self._solid[:, :-1] | self._solid[:, 1:] | obstacle_x)
         fluid_y = ~(self._solid[:-1, :] | self._solid[1:, :] | obstacle_y)
         u_face[:, 1:-1] = np.where(fluid_x, 0.5*(vx[:, :-1]+vx[:, 1:]), 0.0)

@@ -82,3 +82,15 @@ convergence and coefficient calibration are required for quantitative claims.
 GitHub Actions runs the simulations on pushes to the experiment branch and
 uploads all outputs as an artifact. Simulation duration can be adjusted when
 manually starting the workflow.
+
+
+## Corrected thin-wall maze geometry
+
+The experiment uses zero-thickness wall centrelines. Only turns are filleted,
+with curvature radius equal to one robot diameter (2R). The intended minimum
+clear gap between distinct neighbouring wall runs is five robot diameters
+(10R). The mechanical model approximates each curve with zero-thickness
+contact segments (maximum chord sagitta 0.02R). The continuum model uses a
+grid-scale mask band as a numerical no-flux representation, not as physical
+wall thickness. Grid convergence is required for quantitative comparison.
+Earlier capsule-wall simulation results are superseded and must not be used.

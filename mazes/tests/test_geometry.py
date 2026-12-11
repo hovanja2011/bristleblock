@@ -73,3 +73,31 @@ def test_rounded_obstacle_mask_area_converges_with_grid_refinement():
         area = np.count_nonzero(geometry.solid_mask(grid))*grid.dx*grid.dy
         errors.append(abs(area-exact_area))
     assert errors[-1] < errors[0]
+
+from mazes import ThinWallPolyline, fillet_polyline
+
+def test_thin_wall_is_not_a_capsule_and_turn_has_requested_fillet_radius():
+    wall = ThinWallPolyline(((0.0, 0.0), (10.0, 0.0), (10.0, 10.0)), 2.0)
+    assert wall.signed_distance(8.0, 0.0) == pytest.approx(0.0, abs=1e-10)
+    assert wall.signed_distance(10.0, 2.0) == pytest.approx(0.0, abs=1e-10)
+    assert wall.signed_distance(5.0, 0.0) == pytest.approx(0.0, abs=1e-10)
+    assert wall.signed_distance(5.0, 0.5) == pytest.approx(0.5, abs=1e-10)
+
+def test_thin_wall_is_rasterized_as_a_grid_scale_no_flux_barrier():
+    geometry = MazeGeometry(4.0, 3.0, (ThinWallPolyline(((2.0, 0.2), (2.0, 2.8)), 0.2),))
+    grid = geometry.grid(40, 30)
+    operators = geometry.operators(grid)
+    mask = operators.solid_mask
+    assert mask[:, 19:21].any()
+    assert mask[:, :18].sum() == 0
+    assert mask[:, 22:].sum() == 0
+    rho = np.zeros((grid.ny, grid.nx))
+    vx = np.ones_like(rho)
+    vy = np.zeros_like(rho)
+    rho[:, :19] = 1.0
+    rhs = operators.density_rhs(rho, vx, vy, grid)
+    assert np.all(rhs[:, 19:] == 0.0)
+
+def test_fillet_polyline_rejects_too_short_segments():
+    with pytest.raises(ValueError, match="too short"):
+        fillet_polyline(((0, 0), (1, 0), (1, 1)), radius=2.0)

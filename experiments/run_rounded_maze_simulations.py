@@ -11,7 +11,6 @@ from matplotlib.patches import Circle
 import numpy as np
 
 from bristlebots.contacts import ContactParameters
-from bristlebots.geometry import CapsuleWall
 from bristlebots.robot import Robot
 from bristlebots.simulation import step_robots
 from toner_tu.fields import Fields
@@ -19,9 +18,8 @@ from toner_tu.parameters import TonerTuParameters
 from toner_tu.solver import integrate
 from rounded_maze_variants import (
     DOMAIN_HEIGHT, DOMAIN_WIDTH, MAZE_VARIANTS, ROBOT_RADIUS,
-    build_geometry, save_previews,
+    build_geometry, save_previews, mechanical_wall_segments,
 )
-
 N_ROBOTS = 9
 SPEED = 1.0
 INITIAL_POSITIONS = np.array([
@@ -38,7 +36,7 @@ GOALS = {
 
 
 def make_mechanical_setup(geometry):
-    walls = [CapsuleWall(o.start, o.end, o.radius) for o in geometry.obstacles]
+    walls = mechanical_wall_segments(geometry)
     robots = []
     for pos, angle in zip(INITIAL_POSITIONS, HEADINGS):
         if geometry.signed_distance(pos[0], pos[1]) <= ROBOT_RADIUS:
@@ -98,9 +96,9 @@ def metrics_continuum(fields, grid, solid, goal):
 
 
 def draw_walls(ax, geometry):
-    for o in geometry.obstacles:
-        ax.plot([o.start[0], o.end[0]], [o.start[1], o.end[1]],
-                color="black", linewidth=2+2*o.radius, solid_capstyle="round")
+    for wall in geometry.obstacles:
+        points = wall.sampled_points
+        ax.plot(points[:, 0], points[:, 1], color="black", linewidth=1.2)
 
 
 def save_results(out, key, geometry, times, mh, rh, mr, cr, grid, goal, gif):
